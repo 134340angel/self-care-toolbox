@@ -210,6 +210,7 @@ input[type="date"], input[type="time"] { display: block; box-sizing: border-box;
 }
 .trio .field { min-width: 0; }
 .durline { font-size: 13px; color: var(--muted); }
+.mhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
 .durline b { color: var(--ink); font-family: var(--font-mono); font-weight: 500; }
 .choices { display: flex; flex-wrap: wrap; gap: 6px; }
 .choices button { padding: 5px 11px; font-size: 13.5px; }
@@ -431,7 +432,7 @@ input[type="color"] { width: 32px; height: 26px; padding: 0; border: 1px solid v
 <!-- record editor -->
 <div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-labelledby="mTitle">
   <form class="modal" id="form">
-    <h3 id="mTitle">记录睡眠</h3>
+    <div class="mhead"><h3 id="mTitle">记录睡眠</h3><div class="durline" id="durLine"></div></div>
     <div class="trio">
       <div class="field"><label for="fNight">哪一晚（这天晚上 → 第二天）</label><input type="date" id="fNight" required></div>
       <div class="field"><label for="fBed">入睡</label><input type="time" id="fBed" required></div>
@@ -441,7 +442,6 @@ input[type="color"] { width: 32px; height: 26px; padding: 0; border: 1px solid v
       <div class="choices" id="fLate"><button type="button" data-m="15">+15 分</button><button type="button" data-m="30">+30 分</button><button type="button" data-m="60">+1 小时</button><button type="button" data-m="90">+1.5 小时</button></div></div>
     <div class="quick" id="estRow"><label class="chk"><input type="checkbox" id="fEstOn">记不清几点睡的？选个大概（时间轴上会用虚线标出来）</label>
       <select id="fEstH" class="hidden" aria-label="大概几点入睡"><option value="00:00">0 点左右</option><option value="01:00">1 点左右</option><option value="02:00">2 点左右</option><option value="03:00">3 点左右</option><option value="04:00">4 点左右</option><option value="05:00">5 点左右</option><option value="06:00">6 点左右</option><option value="07:00">7 点左右</option><option value="08:00">8 点左右</option><option value="09:00">9 点左右</option><option value="10:00">10 点左右</option><option value="11:00">11 点左右</option><option value="12:00">12 点左右</option><option value="13:00">13 点左右</option><option value="14:00">14 点左右</option><option value="15:00">15 点左右</option><option value="16:00">16 点左右</option><option value="17:00">17 点左右</option><option value="18:00">18 点左右</option><option value="19:00">19 点左右</option><option value="20:00">20 点左右</option><option value="21:00">21 点左右</option><option value="22:00">22 点左右</option><option value="23:00">23 点左右</option></select></div>
-    <div class="durline" id="durLine"></div>
     <div class="field"><span class="lab">睡眠质量</span>
       <div class="choices" id="fQ">
         <button type="button" data-v="1">1 很差</button><button type="button" data-v="2">2 较差</button><button type="button" data-v="3">3 一般</button><button type="button" data-v="4">4 不错</button><button type="button" data-v="5">5 很好</button>
