@@ -317,6 +317,9 @@ input[type="color"] { width: 32px; height: 26px; padding: 0; border: 1px solid v
 @keyframes pendpulse { 50% { opacity: .28; } }
 .quick { display: grid; gap: 6px; }
 .quick .lab { font-size: 12.5px; color: var(--muted); }
+.chk { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); cursor: pointer; }
+.chk input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--line); }
+#fEstH { font: inherit; font-size: 16px; color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: 8px; padding: 8px 10px; min-height: 42px; width: 100%; }
 /* day view */
 .dayhead { display: none; }
 .daybig { display: grid; justify-items: center; gap: 4px; margin: 2px 0 12px; font-family: var(--font-hand); font-size: 52px; font-weight: 700; line-height: 1; }
@@ -436,8 +439,8 @@ input[type="color"] { width: 32px; height: 26px; padding: 0; border: 1px solid v
     </div>
     <div class="quick hidden" id="lateRow"><span class="lab">点了「我要睡了」之后又醒着玩了一会儿？入睡时间往后推：</span>
       <div class="choices" id="fLate"><button type="button" data-m="15">+15 分</button><button type="button" data-m="30">+30 分</button><button type="button" data-m="60">+1 小时</button><button type="button" data-m="90">+1.5 小时</button></div></div>
-    <div class="quick" id="estRow"><span class="lab">记不清几点睡的？选个大概的（会用虚线标出来）：</span>
-      <div class="choices" id="fEst"><button type="button" data-t="23:00">23 点</button><button type="button" data-t="00:00">0 点</button><button type="button" data-t="01:00">1 点</button><button type="button" data-t="02:00">2 点</button><button type="button" data-t="03:00">3 点</button><button type="button" data-t="04:00">4 点</button></div></div>
+    <div class="quick" id="estRow"><label class="chk"><input type="checkbox" id="fEstOn">记不清几点睡的？选个大概（时间轴上会用虚线标出来）</label>
+      <select id="fEstH" class="hidden" aria-label="大概几点入睡"><option value="00:00">0 点左右</option><option value="01:00">1 点左右</option><option value="02:00">2 点左右</option><option value="03:00">3 点左右</option><option value="04:00">4 点左右</option><option value="05:00">5 点左右</option><option value="06:00">6 点左右</option><option value="07:00">7 点左右</option><option value="08:00">8 点左右</option><option value="09:00">9 点左右</option><option value="10:00">10 点左右</option><option value="11:00">11 点左右</option><option value="12:00">12 点左右</option><option value="13:00">13 点左右</option><option value="14:00">14 点左右</option><option value="15:00">15 点左右</option><option value="16:00">16 点左右</option><option value="17:00">17 点左右</option><option value="18:00">18 点左右</option><option value="19:00">19 点左右</option><option value="20:00">20 点左右</option><option value="21:00">21 点左右</option><option value="22:00">22 点左右</option><option value="23:00">23 点左右</option></select></div>
     <div class="durline" id="durLine"></div>
     <div class="field"><span class="lab">睡眠质量</span>
       <div class="choices" id="fQ">
@@ -996,14 +999,15 @@ input[type="color"] { width: 32px; height: 26px; padding: 0; border: 1px solid v
   // ---- rough bed time ("大概几点") and "又玩了一会儿" shortcuts ----
   function setEst(on) {
     fState.est = !!on;
-    $("fEst").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(fState.est && b.dataset.t === $("fBed").value)));
+    $("fEstOn").checked = fState.est;
+    $("fEstH").classList.toggle("hidden", !fState.est);
+    if (fState.est) $("fEstH").value = ($("fBed").value || "00:00").slice(0, 2) + ":00";
   }
-  $("fEst").addEventListener("click", e => {
-    const b = e.target.closest("button"); if (!b) return;
-    const on = !(fState.est && $("fBed").value === b.dataset.t);
-    if (on) $("fBed").value = b.dataset.t;
-    setEst(on); updateDur();
+  $("fEstOn").addEventListener("change", () => {
+    setEst($("fEstOn").checked);
+    if (fState.est) { $("fBed").value = $("fEstH").value; updateDur(); }
   });
+  $("fEstH").addEventListener("change", () => { $("fBed").value = $("fEstH").value; updateDur(); });
   $("fBed").addEventListener("input", () => { setEst(false); $("fLate").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", "false")); });
   $("fLate").addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b || !lateBase) return;
