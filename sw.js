@@ -1,6 +1,6 @@
 // Self-care Toolbox service worker: keeps the tools usable offline.
-const CACHE = 'self-care-v4';
-const SHELL = ['./', './index.html', './sleep.html', './sync.js', './manifest.json',
+const CACHE = 'self-care-v5';
+const SHELL = ['./', './index.html', './sleep.html', './mood.html', './sync.js', './manifest.json',
   './icon-192.png', './icon-512.png', './apple-touch-icon.png', './favicon-32.png'];
 
 self.addEventListener('install', e => {

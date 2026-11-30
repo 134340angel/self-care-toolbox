@@ -1,0 +1,854 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<meta name="theme-color" content="#F8F6FF">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Self-care">
+<title>心境记录</title>
+<style>
+/* Mood log: one 1–10 axis from 低落 to 高涨, centred on the user's own 平静点. Colours come from the chosen palette (set in JS). */
+:root {
+  --bg: #F8F6FF; --card: #FFFFFF; --text: #3B3550; --text2: #56506E; --muted: #6E6888; --faint: #8C86A3;
+  --border: #ECE8FB; --btn-border: #E4DEFA; --track: #F0EDFF; --grid: #F4F2FF; --calm: #F1EEFF; --calm-line: #D6CCFF;
+  --accent: #6F5DDB; --tab-shadow: rgba(111,93,219,.18); --danger: #B4457F;
+  /* names sync.js uses */
+  --paper: var(--bg); --ink: var(--text); --rule: var(--border);
+  --font-body: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Noto Sans CJK SC", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--text); font-family: var(--font-body); font-size: 15px; line-height: 1.55; -webkit-tap-highlight-color: transparent; }
+.wrap { max-width: 560px; margin: 0 auto; padding: calc(20px + env(safe-area-inset-top)) 16px calc(40px + env(safe-area-inset-bottom)); display: grid; gap: 14px; }
+button { font: inherit; color: var(--text2); cursor: pointer; border-radius: 10px; border: 1px solid var(--btn-border); background: var(--card); padding: 7px 14px; min-height: 36px; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button.calm { background: var(--calm); border-color: var(--calm-line); color: var(--text); font-weight: 500; }
+button.ghost { background: transparent; border-color: transparent; }
+button.link { background: transparent; border: 0; padding: 4px 0; min-height: 0; text-decoration: underline; text-underline-offset: 3px; font-size: 13px; }
+button.danger { color: var(--danger); }
+button.primary { background: var(--calm); border-color: var(--calm-line); color: var(--text); font-weight: 500; } /* sync.js buttons */
+button:disabled { opacity: .45; cursor: default; }
+.hidden { display: none !important; }
+header { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
+h1 { margin: 0; font-size: 22px; }
+.sub { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.hbtns { display: flex; gap: 8px; align-items: center; }
+.pill { border-radius: 999px; font-size: 12.5px; padding: 6px 12px; min-height: 32px; }
+.tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; background: var(--track); border-radius: 12px; padding: 4px; }
+.tabs button { border: 0; background: transparent; color: var(--muted); border-radius: 9px; min-height: 34px; padding: 6px 0; }
+.tabs button[aria-selected="true"] { background: var(--card); color: var(--text); box-shadow: 0 1px 3px var(--tab-shadow); font-weight: 500; }
+.nav { display: flex; align-items: center; justify-content: space-between; }
+.nav .mid { display: flex; gap: 6px; }
+.nav button { min-width: 44px; }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 14px; }
+#chart { width: 100%; }
+#chart svg { display: block; width: 100%; height: auto; }
+#chart [data-id], #chart [data-day], #chart [data-sleep] { cursor: pointer; }
+.empty { text-align: center; color: var(--faint); font-size: 13px; padding: 6px 0 2px; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 12px; color: var(--text2); margin-top: 12px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--dot-border, rgba(0,0,0,.15)); }
+.desc { margin: 10px 0 0; font-size: 12.5px; color: var(--muted); line-height: 1.7; }
+.chart-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 8px; }
+#sleepInfo { font-size: 12px; color: var(--faint); }
+.rec { display: grid; gap: 12px; }
+.rec-head { display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+.rec-head b { font-weight: 500; font-size: 14px; }
+.rec-time { display: flex; align-items: center; gap: 10px; color: var(--muted); }
+.scale { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; }
+.scale button { min-height: 40px; padding: 0; border-radius: 9px; border: 1px solid var(--dot-border); font-size: 14px; color: var(--text); }
+.scale button[aria-pressed="true"] { outline: 2px solid var(--text); outline-offset: 1px; font-weight: 600; }
+.scale-lab { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted); margin-top: -6px; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.tagbtn { border-style: dashed; border-width: 1.5px; border-radius: 999px; font-size: 13px; }
+.tagbtn[aria-pressed="true"] { background: var(--calm); border-color: var(--accent); color: var(--text); }
+.notebtn { text-align: left; font-size: 13px; color: var(--muted); background: transparent; border-color: var(--border); }
+textarea, input[type="datetime-local"], input[type="date"] { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--btn-border); border-radius: 10px; padding: 8px 10px; width: 100%; }
+textarea { min-height: 72px; resize: vertical; }
+.count { font-size: 11.5px; color: var(--faint); text-align: right; margin-top: 2px; }
+.err { color: var(--danger); font-size: 12.5px; }
+.go { margin-left: auto; padding: 0 24px; min-height: 42px; }
+.foot { font-size: 12px; color: var(--faint); line-height: 1.7; padding: 0 4px; }
+.foot a { color: var(--muted); }
+/* notice */
+.notice { background: var(--card); border: 1px solid var(--calm-line); border-radius: 14px; padding: 12px 14px; display: grid; gap: 8px; font-size: 13.5px; color: var(--text2); }
+.notice .row { justify-content: flex-end; }
+/* toast */
+.toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--text); color: #fff; border-radius: 999px; padding: 8px 8px 8px 16px; font-size: 13.5px; display: none; align-items: center; gap: 10px; z-index: 40; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+.toast.show { display: flex; }
+.toast.solo { padding-right: 16px; }
+.toast button { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.4); border-radius: 999px; min-height: 28px; padding: 2px 12px; font-size: 12.5px; }
+/* overlays */
+.overlay { position: fixed; inset: 0; background: rgba(30,26,45,.35); display: none; align-items: flex-end; justify-content: center; z-index: 30; }
+.overlay.open { display: flex; }
+.sheet { background: var(--card); color: var(--text); width: min(560px, 100%); max-height: 90vh; overflow-y: auto; border-radius: 20px 20px 0 0; padding: 8px 18px calc(24px + env(safe-area-inset-bottom)); display: grid; gap: 14px; box-shadow: 0 -10px 40px rgba(0,0,0,.14); }
+.grab { width: 40px; height: 4px; border-radius: 2px; background: var(--border); justify-self: center; margin: 4px 0 2px; }
+.sheet-head { display: flex; justify-content: space-between; align-items: center; }
+.sheet-head h2 { margin: 0; font-size: 17px; font-weight: 600; }
+.sec { border-top: 1px solid var(--border); padding-top: 14px; display: grid; gap: 10px; }
+.sec h3 { margin: 0; font-size: 14.5px; font-weight: 600; }
+.note { font-size: 12.5px; color: var(--muted); line-height: 1.7; }
+.calmpick { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; }
+.calmpick button { padding: 0; min-height: 40px; }
+.calmpick button[aria-pressed="true"] { background: var(--calm); border-color: var(--accent); color: var(--text); font-weight: 600; }
+.opt { display: grid; gap: 2px; text-align: left; padding: 10px 12px; border-radius: 12px; }
+.opt[aria-pressed="true"] { background: var(--calm); border-color: var(--accent); }
+.opt b { font-weight: 500; color: var(--text); font-size: 14px; }
+.opt span { font-size: 12.5px; color: var(--muted); }
+.opts { display: grid; gap: 6px; }
+.themes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.themes button { display: flex; align-items: center; gap: 8px; justify-content: flex-start; }
+.themes button[aria-pressed="true"] { border-color: var(--accent); background: var(--calm); color: var(--text); }
+.sw { display: inline-flex; border-radius: 999px; overflow: hidden; border: 1px solid rgba(0,0,0,.08); }
+.sw i { width: 12px; height: 14px; display: block; }
+.switch { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 14px; }
+.switch input { appearance: none; -webkit-appearance: none; width: 44px; height: 26px; border-radius: 13px; background: var(--track); border: 1px solid var(--btn-border); position: relative; cursor: pointer; flex: none; margin: 0; }
+.switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.2); transition: transform .15s; }
+.switch input:checked { background: var(--accent); border-color: var(--accent); }
+.switch input:checked::after { transform: translateX(18px); }
+a.rowlink { display: flex; justify-content: space-between; text-decoration: none; color: var(--text2); padding: 12px 2px; border-top: 1px solid var(--border); font-size: 14px; }
+.radio { display: flex; flex-wrap: wrap; gap: 6px; }
+.radio button[aria-pressed="true"] { background: var(--calm); border-color: var(--accent); color: var(--text); }
+.check { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.check input { width: 18px; height: 18px; accent-color: var(--accent); }
+.dates { display: grid; grid-template-columns: 1fr auto 1fr; gap: 6px; align-items: center; }
+.actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.actions .r { display: flex; gap: 8px; margin-left: auto; }
+.field { display: grid; gap: 6px; }
+.field label, .lab { font-size: 12.5px; color: var(--muted); }
+.status { font-size: 12.5px; color: var(--muted); }
+.status.warn { color: var(--danger); }
+#printArea { display: none; }
+@media print {
+  body > *:not(#printArea) { display: none !important; }
+  #printArea { display: block; color: #222; font-family: var(--font-body); }
+  #printArea svg { width: 100%; height: auto; page-break-inside: avoid; margin-bottom: 18px; }
+  #printArea table { width: 100%; border-collapse: collapse; font-size: 11pt; }
+  #printArea td, #printArea th { border-bottom: 1px solid #ddd; padding: 4px 6px; text-align: left; vertical-align: top; }
+}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <div>
+      <h1>心境记录</h1>
+      <p class="sub" id="sub"></p>
+    </div>
+    <div class="hbtns">
+      <button class="pill calm" id="calmBtn"></button>
+      <button class="pill" id="moreBtn">更多</button>
+    </div>
+  </header>
+
+  <div class="notice hidden" id="notice" role="status">
+    <div id="noticeText"></div>
+    <div class="row"><button class="ghost" id="noticeOff">不再提醒</button><button class="calm" id="noticeOk">知道了</button></div>
+  </div>
+
+  <div class="tabs" role="tablist" id="tabs">
+    <button role="tab" data-view="day">日</button>
+    <button role="tab" data-view="week">周</button>
+    <button role="tab" data-view="month">月</button>
+    <button role="tab" data-view="year">年</button>
+  </div>
+
+  <section class="card">
+    <div class="nav">
+      <button class="ghost" id="prev" aria-label="上一段">‹</button>
+      <div class="mid"><button class="ghost" id="todayBtn">今天</button></div>
+      <button class="ghost" id="next" aria-label="下一段">›</button>
+    </div>
+    <div id="chart"></div>
+    <div class="empty hidden" id="empty"></div>
+    <div class="legend hidden" id="legend"></div>
+    <p class="desc hidden" id="desc"></p>
+    <div class="chart-foot">
+      <span id="sleepInfo"></span>
+      <button class="link" id="backfillBtn">补记一条</button>
+    </div>
+  </section>
+
+  <section class="card rec" id="rec">
+    <div class="rec-head">
+      <b>此刻</b>
+      <span class="rec-time"><span id="recTime"></span><button class="link" id="recTimeBtn">修改时间</button></span>
+    </div>
+    <input type="datetime-local" id="recTimeInput" class="hidden">
+    <div class="scale" id="recScale"></div>
+    <div class="scale-lab"><span>低落</span><span>平静点</span><span>高涨</span></div>
+    <button class="notebtn" id="recNoteBtn">＋ 备注</button>
+    <div id="recNoteBox" class="hidden">
+      <textarea id="recNote" maxlength="200" placeholder="发生了什么事吗？"></textarea>
+      <div class="count" id="recCount"></div>
+    </div>
+    <div class="row">
+      <button class="tagbtn" id="recTag" aria-pressed="false">烦躁 / 焦虑</button>
+      <button class="calm go" id="recGo">记录</button>
+    </div>
+    <div class="err" id="recErr"></div>
+  </section>
+
+  <p class="foot">记录只保存在你的设备上。开启同步后，会先加密再上传，服务器看不到内容。<br>这个工具只用来自我记录，不能代替医生或心理咨询。 · <a href="./">返回工具箱首页</a></p>
+</main>
+
+<div class="toast" id="toast" role="status"><span id="toastText"></span><button id="toastUndo" class="hidden">撤回</button></div>
+
+<!-- record editor / backfill -->
+<div class="overlay" id="editOv" role="dialog" aria-modal="true" aria-labelledby="editTitle">
+  <div class="sheet">
+    <span class="grab" aria-hidden="true"></span>
+    <div class="sheet-head"><h2 id="editTitle">此条记录</h2></div>
+    <div class="note hidden" id="editHint">忘记记录了吗，选个大概的时间就好。</div>
+    <div class="field"><label for="editTime">时间</label><input type="datetime-local" id="editTime"></div>
+    <div class="field"><span class="lab">分数</span><div class="scale" id="editScale"></div><div class="scale-lab" style="margin-top:0"><span>低落</span><span>平静点</span><span>高涨</span></div></div>
+    <div class="note" id="editCalm"></div>
+    <div><button class="tagbtn" id="editTag" aria-pressed="false">烦躁 / 焦虑</button></div>
+    <div class="field"><label for="editNote">备注</label><textarea id="editNote" maxlength="200" placeholder="发生了什么事吗？"></textarea><div class="count" id="editCount"></div></div>
+    <div class="note hidden" id="delAsk">要删掉这条记录吗？删除后不可找回。</div>
+    <div class="actions">
+      <button class="ghost danger" id="editDel">删除</button>
+      <span class="r"><button id="editCancel">取消</button><button class="calm" id="editSave">保存</button></span>
+    </div>
+    <div class="err" id="editErr"></div>
+  </div>
+</div>
+
+<!-- first visit -->
+<div class="overlay" id="firstOv" role="dialog" aria-modal="true" aria-labelledby="firstTitle">
+  <div class="sheet">
+    <span class="grab" aria-hidden="true"></span>
+    <div class="sheet-head"><h2 id="firstTitle">决定你的平静点</h2></div>
+    <div class="note" style="font-size:13.5px">每个人对「平静」的感知不一样。在 1 到 10 里，选一格你觉得更合适的位置吧。</div>
+    <div class="calmpick" id="firstPick"></div>
+    <div class="note">默认平静点是 5，随时可以改动。</div>
+    <div class="actions"><button class="ghost" id="firstDefault">选择默认平静点：5</button><span class="r"><button class="calm" id="firstGo">就是这里</button></span></div>
+  </div>
+</div>
+
+<!-- settings ("更多") -->
+<div class="overlay" id="setOv" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+  <div class="sheet">
+    <span class="grab" aria-hidden="true"></span>
+    <div class="sheet-head"><h2 id="setTitle">更多</h2><button class="ghost" id="setClose">完成</button></div>
+
+    <div class="sec" id="calmSec">
+      <h3>我的平静点</h3>
+      <div class="note">把你觉得没什么情绪起伏的那一格设为平静点，图上会以它为中心。</div>
+      <div class="calmpick" id="setPick"></div>
+      <div class="note">每条记录都记下了当时的平静点，改动不会影响旧数据。</div>
+    </div>
+
+    <div class="sec">
+      <h3>旧记录怎么显示</h3>
+      <div class="opts" id="dispOpts">
+        <button class="opt" data-disp="now"><b>按现在的平静点</b><span>所有记录都用同一个中心，方便前后对比。</span></button>
+        <button class="opt" data-disp="then"><b>按当时的平静点</b><span>每条记录按记录时的中心显示，还原当时的感受。</span></button>
+      </div>
+    </div>
+
+    <div class="sec">
+      <h3>配色</h3>
+      <div class="themes" id="themeOpts"></div>
+    </div>
+
+    <div class="sec">
+      <label class="switch">连续偏向一端时提醒我<input type="checkbox" id="notifySw"></label>
+      <label class="switch">在日视图里显示睡眠<input type="checkbox" id="sleepSw"></label>
+      <div class="note">日视图会顺便显示睡眠时间轴中记录的睡眠时段，方便观察状态。需要更改睡眠记录请前往睡眠时间轴工具。</div>
+    </div>
+
+    <div class="sec">
+      <h3>导出</h3>
+      <div class="note">可以带去看医生或做咨询时参考。</div>
+      <div><button id="exportOpen">导出</button></div>
+    </div>
+
+    <div class="sec" id="syncCard">
+      <h3>多端同步</h3>
+      <div class="note">和工具箱中其他工具共用同一个同步码。</div>
+      <div id="syncBox"></div>
+    </div>
+
+    <div class="sec">
+      <div class="actions"><h3>备份数据</h3><span class="r"><button id="expBtn">复制全部数据</button><button id="impToggle">粘贴导入</button></span></div>
+      <div id="impBox" class="hidden field">
+        <label for="impText">把之前复制的数据粘贴到这里（同一条记录会被覆盖）</label>
+        <textarea id="impText" spellcheck="false"></textarea>
+        <div class="actions"><span id="impMsg" class="err"></span><span class="r"><button class="calm" id="impBtn">导入</button></span></div>
+      </div>
+      <div class="note">没开多端同步时，换设备或清除浏览器数据会丢失记录，记得定期「复制全部数据」备份。</div>
+    </div>
+
+    <a class="rowlink" href="./"><span>返回工具箱首页</span><span aria-hidden="true">›</span></a>
+  </div>
+</div>
+
+<!-- export -->
+<div class="overlay" id="expOv" role="dialog" aria-modal="true" aria-labelledby="expTitle">
+  <div class="sheet">
+    <span class="grab" aria-hidden="true"></span>
+    <div class="sheet-head"><h2 id="expTitle">导出记录</h2><button class="ghost" id="expClose">取消</button></div>
+    <div class="note">可以带去看医生或做咨询时参考。</div>
+    <div class="field"><span class="lab">范围</span>
+      <div class="radio" id="expRange"><button data-v="month">本月</button><button data-v="3m">最近三个月</button><button data-v="custom">自选时间段</button></div>
+      <div class="dates hidden" id="expDates"><input type="date" id="expFrom" aria-label="开始日期"><span>–</span><input type="date" id="expTo" aria-label="结束日期"></div>
+    </div>
+    <div class="field"><span class="lab">格式</span>
+      <div class="radio" id="expFmt"><button data-v="png">图片</button><button data-v="pdf">PDF</button><button data-v="csv">数据表格（CSV）</button></div>
+    </div>
+    <label class="check"><input type="checkbox" id="expNotes">包含备注</label>
+    <div class="note">备注可能有你不想给别人看的内容，默认不包含。</div>
+    <div class="actions"><span class="err" id="expMsg"></span><span class="r"><button class="calm" id="expGo">导出</button></span></div>
+  </div>
+</div>
+
+<div id="printArea"></div>
+
+<script>
+(() => {
+  "use strict";
+  // ================= helpers =================
+  const $ = id => document.getElementById(id);
+  const pad = n => String(n).padStart(2, "0");
+  const DAY = 1440;
+  const dIdx = s => { const [y, m, d] = s.split("-").map(Number); return Math.round(Date.UTC(y, m - 1, d) / 864e5); };
+  const idxStr = i => new Date(i * 864e5).toISOString().slice(0, 10);
+  const addDays = (s, k) => idxStr(dIdx(s) + k);
+  const hm = s => { const [h, m] = s.split(":").map(Number); return h * 60 + m; };
+  const nowStr = () => { const n = new Date(); return `${n.getFullYear()}-${pad(n.getMonth() + 1)}-${pad(n.getDate())}T${pad(n.getHours())}:${pad(n.getMinutes())}`; };
+  const today = () => nowStr().slice(0, 10);
+  const WD = ["日", "一", "二", "三", "四", "五", "六"];
+  const wdOf = s => new Date(dIdx(s) * 864e5).getUTCDay();
+  const mdCN = s => `${Number(s.slice(5, 7))}月${Number(s.slice(8, 10))}日`;
+  const md = s => `${Number(s.slice(5, 7))}/${Number(s.slice(8, 10))}`;
+  const daysIn = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const weekStart = s => addDays(s, -((wdOf(s) + 6) % 7));
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const median = a => { const s = [...a].sort((x, y) => x - y); const n = s.length; return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; };
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  function lsGet(k, fb) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? fb : v; } catch (e) { return fb; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+
+  // ================= palettes =================
+  const PAL = {"dream": {"bg": "#F8F6FF", "text": "#3B3550", "text2": "#56506E", "muted": "#6E6888", "faint": "#8C86A3", "border": "#ECE8FB", "btnBorder": "#E4DEFA", "track": "#F0EDFF", "grid": "#F4F2FF", "calmLine": "#D6CCFF", "poly": "#DED6FF", "empty": "#FBFAFF", "tag": "#F48FBF", "tagText": "#B4457F", "accent": "#6F5DDB", "low": "#D1CDF8", "high": "#FFF9C0", "calm": "#F1EEFF", "card": "#FFFFFF", "onAccent": "#FFFFFF", "dotBorder": "rgba(111,93,219,.22)", "tabShadow": "rgba(111,93,219,.18)", "lowDeep": "#8C80DD", "highDeep": "#CFBD51"}, "cyanpink": {"bg": "#F4FBFD", "text": "#2C3A48", "text2": "#4A5868", "muted": "#627287", "faint": "#8693A5", "border": "#E0EFF4", "btnBorder": "#D6EAF1", "track": "#E6F4F8", "grid": "#EEF8FB", "calmLine": "#BFE3EE", "poly": "#CBE6EF", "empty": "#F8FCFE", "tag": "#9A8CFF", "tagText": "#5E50C9", "accent": "#1F7A8F", "low": "#CEF2F8", "high": "#FFDCEB", "calm": "#EAF6FA", "card": "#FFFFFF", "onAccent": "#FFFFFF", "dotBorder": "rgba(31,122,143,.22)", "tabShadow": "rgba(31,122,143,.16)", "lowDeep": "#5CB2C4", "highDeep": "#E185AC"}, "blueorange": {"bg": "#F5F8FF", "text": "#28334A", "text2": "#46516A", "muted": "#5F6B85", "faint": "#8590A6", "border": "#E2E9FA", "btnBorder": "#D9E3F8", "track": "#E9EFFE", "grid": "#F0F4FF", "calmLine": "#C9D8FF", "poly": "#D0DDFB", "empty": "#F9FBFF", "tag": "#F48FBF", "tagText": "#B4457F", "accent": "#2F6AD0", "low": "#C2D7F9", "high": "#FFE0C4", "calm": "#EDF2FF", "card": "#FFFFFF", "onAccent": "#FFFFFF", "dotBorder": "rgba(47,106,208,.22)", "tabShadow": "rgba(47,106,208,.16)", "lowDeep": "#6893DC", "highDeep": "#E59A5C"}, "mono": {"bg": "#F4F4F3", "text": "#1C1C1E", "text2": "#45454A", "muted": "#5E5E64", "faint": "#78787E", "border": "#D9D9D8", "btnBorder": "#CFCFCE", "track": "#DCDCDB", "grid": "#E2E2E1", "calmLine": "#9C9C9B", "poly": "#B8B8B7", "empty": "#DADAD9", "tag": "#E0457F", "tagText": "#B2305F", "accent": "#1C1C1E", "low": "#141416", "high": "#FFFFFF", "calm": "#A2A2A1", "card": "#EBEBEA", "onAccent": "#FFFFFF", "dotBorder": "rgba(0,0,0,.28)", "tabShadow": "rgba(0,0,0,.10)", "lowDeep": "#000000", "highDeep": "#8C8C8B"}};
+  const THEMES = [["dream", "紫 · 黄"], ["cyanpink", "青 · 粉"], ["blueorange", "蓝 · 橘"], ["mono", "黑 → 白"]];
+  const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const mix = (a, b, t) => { const A = hex(a), B = hex(b); return "#" + A.map((x, i) => pad(Math.round(x + (B[i] - x) * t).toString(16))).join(""); };
+  const lum = h => { const [r, g, b] = hex(h); return (0.299 * r + 0.587 * g + 0.114 * b) / 255; };
+
+  // ================= state =================
+  const LS = "mood-v1", LST = "mood-tombs", LSS = "mood-settings", LSUI = "mood-ui", LSN = "mood-notice";
+  const SLEEP = "sleep-timeline-v2";
+  const syncChanged = () => { try { window.ToolSync && window.ToolSync.onChange && window.ToolSync.onChange(); } catch (e) {} };
+  let records = {};
+  let settings = {};
+  const DEF = { calm: 5, theme: "dream", display: "now", notify: true, showSleep: true };
+  const S = k => (settings[k] && "v" in settings[k]) ? settings[k].v : DEF[k];
+  function setS(k, v) { settings[k] = { v, at: new Date().toISOString() }; lsSet(LSS, settings); syncChanged(); }
+  let view = "day", focus = today();
+
+  function clean(raw, id) {
+    if (!raw || typeof raw !== "object") return null;
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(raw.at)) return null;
+    const v = Number(raw.value), c = Number(raw.calm);
+    if (!(v >= 1 && v <= 10 && Number.isInteger(v))) return null;
+    return {
+      id, at: raw.at, value: v,
+      calm: c >= 2 && c <= 9 && Number.isInteger(c) ? c : 5,
+      tags: Array.isArray(raw.tags) ? raw.tags.filter(t => t === "agitated") : [],
+      note: typeof raw.note === "string" ? raw.note.slice(0, 200) : "",
+      updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : ""
+    };
+  }
+  function cleanSettings(st) {
+    const out = {};
+    if (!st || typeof st !== "object") return out;
+    const ok = { calm: v => Number.isInteger(v) && v >= 2 && v <= 9, theme: v => !!PAL[v], display: v => v === "now" || v === "then", notify: v => typeof v === "boolean", showSleep: v => typeof v === "boolean" };
+    Object.keys(ok).forEach(k => { const e = st[k]; if (e && typeof e === "object" && ok[k](e.v)) out[k] = { v: e.v, at: typeof e.at === "string" ? e.at : "" }; });
+    return out;
+  }
+  const newId = () => "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  function saveRecord(r) { r.updatedAt = new Date().toISOString(); records[r.id] = r; lsSet(LS, records); syncChanged(); }
+  function deleteRecord(id) {
+    delete records[id]; lsSet(LS, records);
+    const t = lsGet(LST, {}) || {}; t[id] = new Date().toISOString(); lsSet(LST, t); syncChanged();
+  }
+
+  // ================= colours =================
+  let c = PAL.dream;
+  const tOf = (v, calm) => v < calm ? (calm - v) / (calm - 1) : v > calm ? (v - calm) / (10 - calm) : 0;
+  function col(v, calm = S("calm")) {
+    const mono = c === PAL.mono;
+    if (v === calm) return c.calm;
+    if (mono) return mix(c.calm, v < calm ? c.low : c.high, tOf(v, calm));
+    return mix("#FFFFFF", v < calm ? c.low : c.high, 0.3 + 0.7 * tOf(v, calm));
+  }
+  function ring(v, calm = S("calm")) {
+    const mono = c === PAL.mono;
+    if (Math.round(v) === calm) return c.calmLine;
+    return mix(mono ? c.calmLine : "#FFFFFF", v < calm ? c.lowDeep : c.highDeep, mono ? 0.6 + 0.4 * tOf(v, calm) : 0.75 + 0.25 * tOf(v, calm));
+  }
+  function applyTheme() {
+    c = PAL[S("theme")] || PAL.dream;
+    const r = document.documentElement.style, map = { bg: "--bg", card: "--card", text: "--text", text2: "--text2", muted: "--muted", faint: "--faint", border: "--border", btnBorder: "--btn-border", track: "--track", grid: "--grid", calm: "--calm", calmLine: "--calm-line", accent: "--accent", tabShadow: "--tab-shadow", tagText: "--danger", dotBorder: "--dot-border" };
+    Object.entries(map).forEach(([k, v]) => r.setProperty(v, c[k]));
+    document.querySelector('meta[name="theme-color"]').setAttribute("content", c.bg);
+  }
+  // the value as drawn: either as recorded, or shifted so the calm point of that time sits on today's calm point
+  const shown = r => S("display") === "then" ? clamp(S("calm") + (r.value - r.calm), 1, 10) : r.value;
+
+  // ================= sleep (read only, from 睡眠时间轴) =================
+  function sleepSpans(day) {
+    if (!S("showSleep")) return [];
+    const all = lsGet(SLEEP, {}) || {}, d0 = dIdx(day) * DAY, d1 = d0 + DAY, out = [];
+    Object.values(all).forEach(r => {
+      if (!r || !/^\d{4}-\d{2}-\d{2}$/.test(r.night) || !/^\d{2}:\d{2}$/.test(r.bed) || !/^\d{2}:\d{2}$/.test(r.up)) return;
+      const b = hm(r.bed), u = hm(r.up);
+      const s = dIdx(r.night) * DAY + b + (b < 20 * 60 ? DAY : 0);
+      let e = Math.floor(s / DAY) * DAY + u; if (e <= s) e += DAY;
+      if (e > d0 && s < d1) out.push({ s: Math.max(s, d0) - d0, e: Math.min(e, d1) - d0, bed: r.bed, up: r.up });
+    });
+    return out.sort((a, b) => a.s - b.s);
+  }
+
+  // ================= data by day =================
+  function byDay() {
+    const m = {};
+    Object.values(records).forEach(r => { const d = r.at.slice(0, 10); (m[d] = m[d] || []).push(r); });
+    Object.values(m).forEach(a => a.sort((x, y) => x.at.localeCompare(y.at)));
+    return m;
+  }
+  function daySummary(list) {
+    const vs = list.map(shown);
+    return { lo: Math.min(...vs), hi: Math.max(...vs), mid: median(vs), tag: list.some(r => r.tags.includes("agitated")) };
+  }
+
+  // ================= charts (SVG) =================
+  const FONT = `font-family="PingFang SC, Hiragino Sans GB, Microsoft YaHei, Noto Sans SC, sans-serif"`;
+  function axisHead(W, L, R, X) {
+    const calm = S("calm"), cx = clamp(X(calm), L + 34, W - R - 34);
+    return `<text x="${L}" y="14" font-size="12" fill="${c.muted}">低落</text>
+      <text x="${cx}" y="14" font-size="12" fill="${c.text}" font-weight="500" text-anchor="middle">平静点</text>
+      <text x="${W - R}" y="14" font-size="12" fill="${c.muted}" text-anchor="end">高涨</text>`;
+  }
+  const dotRing = (x, y, r, v) => `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="${ring(v)}" stroke-width="1.6" stroke-dasharray="3 2.4"/>`;
+
+  function svgDay(W, day, list) {
+    const L = 44, R = 12, T = 28, H = 432, X = v => L + (v - 1) / 9 * (W - L - R), Y = m => T + m / DAY * H;
+    let s = axisHead(W, L, R, X);
+    [0, 6, 12, 18, 24].forEach(h => { s += `<line x1="${L}" x2="${W - R}" y1="${Y(h * 60)}" y2="${Y(h * 60)}" stroke="${c.grid}"/><text x="0" y="${Y(h * 60) + 4}" font-size="11" fill="${c.faint}">${pad(h)}:00</text>`; });
+    sleepSpans(day).forEach(sp => {
+      const y0 = Y(sp.s), y1 = Y(sp.e);
+      s += `<g data-sleep="${sp.bed}–${sp.up}"><rect x="${L}" y="${y0}" width="${W - L - R}" height="${Math.max(2, y1 - y0)}" rx="6" fill="${c.track}" opacity=".75"/>${y1 - y0 > 16 ? `<text x="${L + 6}" y="${y0 + 13}" font-size="11" fill="${c.faint}">睡眠</text>` : ""}</g>`;
+    });
+    s += `<line x1="${X(S("calm"))}" x2="${X(S("calm"))}" y1="${T - 6}" y2="${T + H}" stroke="${c.calmLine}" stroke-width="1.5" stroke-dasharray="4 4"/>`;
+    const pts = list.map(r => ({ r, x: X(shown(r)), y: Y(hm(r.at.slice(11))) }));
+    if (pts.length > 1) s += `<polyline points="${pts.map(p => p.x + "," + p.y).join(" ")}" fill="none" stroke="${c.poly}" stroke-width="1.5"/>`;
+    pts.forEach(p => {
+      const v = shown(p.r);
+      s += `<g data-id="${p.r.id}">${p.r.tags.includes("agitated") ? dotRing(p.x, p.y, 12, v) : ""}<circle cx="${p.x}" cy="${p.y}" r="8" fill="${col(v)}" stroke="${c.dotBorder}"/><circle cx="${p.x}" cy="${p.y}" r="16" fill="transparent"/></g>`;
+    });
+    return { h: T + H + 6, body: s };
+  }
+  function svgWeek(W, start, days) {
+    const L = 52, R = 12, T = 26, RH = 56, X = v => L + (v - 1) / 9 * (W - L - R);
+    let s = axisHead(W, L, R, X);
+    s += `<line x1="${X(S("calm"))}" x2="${X(S("calm"))}" y1="${T - 4}" y2="${T + 7 * RH}" stroke="${c.calmLine}" stroke-width="1.5" stroke-dasharray="4 4"/>`;
+    for (let i = 0; i < 7; i++) {
+      const d = addDays(start, i), y = T + i * RH, cy = y + RH / 2, list = days[d] || [];
+      s += `<g data-day="${d}"><rect x="0" y="${y}" width="${W}" height="${RH}" fill="transparent"/><line x1="0" x2="${W}" y1="${y}" y2="${y}" stroke="${c.grid}"/>
+        <text x="0" y="${cy - 2}" font-size="13" fill="${d === today() ? c.text : c.text2}" font-weight="${d === today() ? 600 : 400}">周${WD[wdOf(d)]}</text><text x="0" y="${cy + 13}" font-size="11" fill="${c.faint}">${md(d)}</text>`;
+      if (list.length) {
+        const sm = daySummary(list);
+        s += `<rect x="${X(sm.lo) - 4}" y="${cy - 4}" width="${X(sm.hi) - X(sm.lo) + 8}" height="8" rx="4" fill="${c.track}"/>`;
+        list.forEach(r => { const v = shown(r); s += `${r.tags.includes("agitated") ? dotRing(X(v), cy, 10.5, v) : ""}<circle cx="${X(v)}" cy="${cy}" r="7" fill="${col(v)}" stroke="${c.dotBorder}"/>`; });
+      }
+      s += `</g>`;
+    }
+    return { h: T + 7 * RH + 4, body: s };
+  }
+  function svgMonth(W, y, m, days, opts = {}) {
+    const L = 30, R = 12, T = opts.title ? 48 : 26, RH = 20, n = daysIn(y, m), X = v => L + (v - 1) / 9 * (W - L - R);
+    let s = opts.title ? `<text x="0" y="18" font-size="16" font-weight="600" fill="${c.text}">${y}年${m}月</text>` : "";
+    s += `<g transform="translate(0,${T - 26})">${axisHead(W, L, R, X)}</g>`;
+    s += `<line x1="${X(S("calm"))}" x2="${X(S("calm"))}" y1="${T - 4}" y2="${T + n * RH}" stroke="${c.calmLine}" stroke-width="1.5" stroke-dasharray="4 4"/>`;
+    for (let i = 0; i < n; i++) {
+      const d = `${y}-${pad(m)}-${pad(i + 1)}`, yy = T + i * RH, cy = yy + RH / 2, list = days[d] || [], isT = d === today();
+      s += `<g data-day="${d}"><rect x="0" y="${yy}" width="${W}" height="${RH}" fill="transparent"/>
+        <text x="20" y="${cy + 4}" font-size="11" text-anchor="end" fill="${isT ? c.text : wdOf(d) === 1 ? c.text2 : c.faint}" font-weight="${isT ? 600 : 400}">${i + 1}</text>`;
+      if (list.length) {
+        const sm = daySummary(list);
+        s += `<rect x="${X(sm.lo) - 3}" y="${cy - 3}" width="${X(sm.hi) - X(sm.lo) + 6}" height="6" rx="3" fill="${c.track}"/>${sm.tag ? dotRing(X(sm.mid), cy, 8, sm.mid) : ""}<circle cx="${X(sm.mid)}" cy="${cy}" r="5" fill="${col(Math.round(sm.mid))}" stroke="${c.dotBorder}"/>`;
+      }
+      s += `</g>`;
+    }
+    return { h: T + n * RH + 4, body: s };
+  }
+  function svgYear(W, y, days) {
+    const L = 30, T = 4, gap = 1.5, cw = (W - L - 30 * gap) / 31, ch = 20, rg = 5;
+    let s = "";
+    for (let m = 1; m <= 12; m++) {
+      const yy = T + (m - 1) * (ch + rg);
+      s += `<text x="${L - 6}" y="${yy + 14}" font-size="11" text-anchor="end" fill="${c.faint}">${m}月</text>`;
+      for (let d = 1; d <= daysIn(y, m); d++) {
+        const ds = `${y}-${pad(m)}-${pad(d)}`, x = L + (d - 1) * (cw + gap), list = days[ds];
+        let fill = c.empty, stroke = c.border, dash = "";
+        if (list && list.length) { const sm = daySummary(list); fill = col(Math.round(sm.mid)); stroke = sm.tag ? ring(sm.mid) : c.dotBorder; dash = sm.tag ? ` stroke-dasharray="2.5 2"` : ""; }
+        s += `<rect data-day="${ds}" x="${x}" y="${yy}" width="${cw}" height="${ch}" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${dash ? 1.4 : 0.8}"${dash}/>`;
+      }
+    }
+    // legend strip
+    const ly = T + 12 * (ch + rg) + 10, lw = (W - L) / 10;
+    for (let v = 1; v <= 10; v++) s += `<rect x="${L + (v - 1) * lw + 1}" y="${ly}" width="${lw - 2}" height="12" rx="3" fill="${col(v)}" stroke="${v === S("calm") ? c.accent : c.dotBorder}" stroke-width="${v === S("calm") ? 1.5 : 0.8}"/>`;
+    s += `<text x="${L}" y="${ly + 28}" font-size="11" fill="${c.muted}">低落</text><text x="${clamp(L + (S("calm") - 0.5) * lw, L + 30, W - 30)}" y="${ly + 28}" font-size="11" fill="${c.muted}" text-anchor="middle">平静点</text><text x="${W}" y="${ly + 28}" font-size="11" fill="${c.muted}" text-anchor="end">高涨</text>`;
+    return { h: ly + 34, body: s };
+  }
+  const wrapSvg = (W, o) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${o.h}" width="${W}" height="${o.h}" ${FONT} role="img">${o.body}</svg>`;
+
+  // ================= render =================
+  function render() {
+    const days = byDay(), W = Math.max(280, Math.round($("chart").clientWidth || 320));
+    document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.view === view)));
+    $("calmBtn").textContent = `平静点 ${S("calm")}`;
+    const [y, m] = focus.split("-").map(Number);
+    let o, sub = "", any = false;
+    $("sleepInfo").textContent = "";
+    if (view === "day") {
+      const list = days[focus] || [];
+      sub = `${mdCN(focus)} 周${WD[wdOf(focus)]}` + (list.length ? ` · ${list.length} 次记录` : "");
+      o = svgDay(W, focus, list); any = list.length > 0;
+      $("empty").textContent = focus === today() ? "今天还没有记录" : "这天还没有记录";
+    } else if (view === "week") {
+      const st = weekStart(focus); sub = `${mdCN(st)} – ${mdCN(addDays(st, 6))}`;
+      o = svgWeek(W, st, days); any = [...Array(7)].some((_, i) => days[addDays(st, i)]);
+      $("empty").textContent = "这段时间还没有记录";
+    } else if (view === "month") {
+      sub = `${y}年${m}月`; o = svgMonth(W, y, m, days);
+      any = Object.keys(days).some(d => d.startsWith(`${y}-${pad(m)}`));
+      $("empty").textContent = "这段时间还没有记录";
+    } else {
+      sub = `${y}年`; o = svgYear(W, y, days);
+      any = Object.keys(days).some(d => d.startsWith(`${y}-`));
+      $("empty").textContent = "这段时间还没有记录";
+    }
+    $("sub").textContent = sub;
+    $("chart").innerHTML = wrapSvg(W, o);
+    $("empty").classList.toggle("hidden", any);
+    const lg = $("legend");
+    if (view === "week" || view === "month") {
+      const lo = col(1), mid = c.calm, hi = col(10), rr = ring(2);
+      lg.innerHTML = `<span><i style="background:${lo}"></i>偏低落</span><span><i style="background:${mid}"></i>接近平静点</span><span><i style="background:${hi}"></i>偏高涨</span><span><i style="background:${mid};outline:1.5px dashed ${rr};outline-offset:2px"></i>烦躁 / 焦虑</span><span><i style="width:22px;height:6px;border-radius:3px;border:0;background:${c.track}"></i>当天波动范围</span>`;
+      lg.classList.remove("hidden");
+    } else lg.classList.add("hidden");
+    const desc = $("desc");
+    if (view === "month") { desc.textContent = "横条为当天最低到最高的范围，圆点为当天中间值；带虚线外环的日子有过「烦躁 / 焦虑」记录。"; desc.classList.remove("hidden"); }
+    else if (view === "year") { desc.textContent = "每格代表一天，颜色为当日的中间值：越深离平静点越远。偏深色虚线边框为有过「烦躁 / 焦虑」记录的日子，空白为没有记录的日子。"; desc.classList.remove("hidden"); }
+    else desc.classList.add("hidden");
+    lsSet(LSUI, { view });
+    renderRec(); checkNotice();
+  }
+  $("chart").addEventListener("click", e => {
+    const t = e.target.closest("[data-id],[data-day],[data-sleep]"); if (!t) return;
+    if (t.dataset.id) openEdit(t.dataset.id);
+    else if (t.dataset.day) { focus = t.dataset.day; view = "day"; render(); }
+    else if (t.dataset.sleep) $("sleepInfo").textContent = `来自睡眠时间轴 · ${t.dataset.sleep}`;
+  });
+  document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => { view = b.dataset.view; render(); });
+  function step(dir) {
+    if (view === "day") focus = addDays(focus, dir);
+    else if (view === "week") focus = addDays(focus, 7 * dir);
+    else if (view === "month") { let [y, m] = focus.split("-").map(Number); m += dir; if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; } focus = `${y}-${pad(m)}-01`; }
+    else { const y = Number(focus.slice(0, 4)) + dir; focus = `${y}-01-01`; }
+    render();
+  }
+  $("prev").onclick = () => step(-1); $("next").onclick = () => step(1);
+  $("todayBtn").onclick = () => { focus = today(); render(); };
+  let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(render, 120); });
+
+  // ================= score buttons =================
+  function scaleButtons(box, sel, onPick) {
+    const calm = S("calm");
+    box.innerHTML = "";
+    for (let n = 1; n <= 10; n++) {
+      const b = document.createElement("button"), bg = col(n);
+      b.textContent = n; b.setAttribute("aria-label", n === calm ? `${n}（平静点）` : String(n));
+      b.style.background = bg; b.style.color = lum(bg) < 0.5 ? "#FFFFFF" : c.text;
+      if (n === calm) b.style.boxShadow = `inset 0 0 0 2px ${c.accent}`;
+      b.setAttribute("aria-pressed", String(n === sel));
+      b.onclick = () => onPick(n);
+      box.appendChild(b);
+    }
+  }
+
+  // ================= record now =================
+  const rec = { value: null, tag: false, note: "", at: null };
+  function renderRec() {
+    scaleButtons($("recScale"), rec.value, n => { rec.value = n; $("recErr").textContent = ""; renderRec(); });
+    $("recTag").setAttribute("aria-pressed", String(rec.tag));
+    $("recTime").textContent = rec.at ? `这条会记录在 ${mdCN(rec.at)} ${rec.at.slice(11)}` : nowStr().slice(11);
+    $("recCount").textContent = `还能写 ${200 - $("recNote").value.length} 字`;
+  }
+  $("recTag").onclick = () => { rec.tag = !rec.tag; renderRec(); };
+  $("recNoteBtn").onclick = () => { $("recNoteBox").classList.toggle("hidden"); if (!$("recNoteBox").classList.contains("hidden")) $("recNote").focus(); };
+  $("recNote").oninput = () => { $("recCount").textContent = `还能写 ${200 - $("recNote").value.length} 字`; };
+  $("recTimeBtn").onclick = () => { const i = $("recTimeInput"); i.classList.toggle("hidden"); if (!i.classList.contains("hidden")) { i.max = nowStr(); i.value = rec.at || nowStr(); i.focus(); } };
+  $("recTimeInput").onchange = () => { const v = $("recTimeInput").value.slice(0, 16); rec.at = v || null; $("recErr").textContent = ""; renderRec(); };
+  setInterval(() => { if (!document.hidden && !rec.at) $("recTime").textContent = nowStr().slice(11); }, 20000);
+  $("recGo").onclick = () => {
+    if (!rec.value) { $("recErr").textContent = "请先选择一个分数"; return; }
+    const at = rec.at || nowStr();
+    if (at > nowStr()) { $("recErr").textContent = "这个时间还没到"; return; }
+    const r = { id: newId(), at, value: rec.value, calm: S("calm"), tags: rec.tag ? ["agitated"] : [], note: $("recNote").value.trim().slice(0, 200) };
+    saveRecord(r);
+    rec.value = null; rec.tag = false; rec.at = null; $("recNote").value = ""; $("recNoteBox").classList.add("hidden"); $("recTimeInput").classList.add("hidden");
+    focus = at.slice(0, 10); if (view !== "day") view = "day";
+    render();
+    toast("记下了", () => { deleteRecord(r.id); render(); });
+  };
+
+  // ================= toast =================
+  let tt;
+  function toast(text, undo) {
+    $("toastText").textContent = text;
+    $("toastUndo").classList.toggle("hidden", !undo); $("toast").classList.toggle("solo", !undo);
+    $("toastUndo").onclick = () => { $("toast").classList.remove("show"); if (undo) undo(); };
+    $("toast").classList.add("show"); clearTimeout(tt); tt = setTimeout(() => $("toast").classList.remove("show"), undo ? 5000 : 2200);
+  }
+
+  // ================= editor / backfill =================
+  const ed = { id: null, value: null, tag: false, calm: 5, armed: false };
+  function openEdit(id) {
+    const r = id ? records[id] : null;
+    ed.id = id; ed.value = r ? r.value : null; ed.tag = r ? r.tags.includes("agitated") : false; ed.calm = r ? r.calm : S("calm"); ed.armed = false;
+    $("editTitle").textContent = r ? "此条记录" : "补记一条";
+    $("editHint").classList.toggle("hidden", !!r);
+    $("editDel").classList.toggle("hidden", !r);
+    $("delAsk").classList.add("hidden"); $("editDel").textContent = "删除"; $("editErr").textContent = "";
+    $("editTime").max = nowStr();
+    $("editTime").value = r ? r.at : (focus === today() ? nowStr() : focus + "T12:00");
+    $("editNote").value = r ? r.note : "";
+    $("editCalm").textContent = `当时的平静点：${ed.calm}`;
+    $("editCalm").classList.toggle("hidden", !r);
+    drawEdit();
+    $("editOv").classList.add("open");
+  }
+  function drawEdit() {
+    scaleButtons($("editScale"), ed.value, n => { ed.value = n; $("editErr").textContent = ""; drawEdit(); });
+    $("editTag").setAttribute("aria-pressed", String(ed.tag));
+    $("editCount").textContent = `还能写 ${200 - $("editNote").value.length} 字`;
+  }
+  $("editTag").onclick = () => { ed.tag = !ed.tag; drawEdit(); };
+  $("editNote").oninput = () => { $("editCount").textContent = `还能写 ${200 - $("editNote").value.length} 字`; };
+  $("editCancel").onclick = () => $("editOv").classList.remove("open");
+  $("editSave").onclick = () => {
+    const at = $("editTime").value.slice(0, 16);
+    if (!ed.value) { $("editErr").textContent = "请先选择一个分数"; return; }
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(at)) return;
+    if (at > nowStr()) { $("editErr").textContent = "这个时间还没到"; return; }
+    const old = ed.id ? records[ed.id] : null;
+    saveRecord({ id: ed.id || newId(), at, value: ed.value, calm: old ? old.calm : S("calm"), tags: ed.tag ? ["agitated"] : [], note: $("editNote").value.trim().slice(0, 200) });
+    $("editOv").classList.remove("open"); focus = at.slice(0, 10); render();
+    if (!old) toast("记下了");
+  };
+  $("editDel").onclick = () => {
+    if (!ed.armed) { ed.armed = true; $("delAsk").classList.remove("hidden"); $("editDel").textContent = "确定删除"; return; }
+    deleteRecord(ed.id); $("editOv").classList.remove("open"); render(); toast("已删除");
+  };
+  $("backfillBtn").onclick = () => openEdit(null);
+
+  // ================= first visit =================
+  let firstPick = 5;
+  function drawFirst() {
+    const box = $("firstPick"); box.innerHTML = "";
+    for (let n = 2; n <= 9; n++) { const b = document.createElement("button"); b.textContent = n; b.setAttribute("aria-pressed", String(n === firstPick)); b.onclick = () => { firstPick = n; drawFirst(); }; box.appendChild(b); }
+  }
+  $("firstGo").onclick = () => { setS("calm", firstPick); $("firstOv").classList.remove("open"); render(); };
+  $("firstDefault").onclick = () => { setS("calm", 5); $("firstOv").classList.remove("open"); render(); };
+
+  // ================= settings =================
+  function drawSettings() {
+    const box = $("setPick"); box.innerHTML = "";
+    for (let n = 2; n <= 9; n++) {
+      const b = document.createElement("button"); b.textContent = n; b.setAttribute("aria-pressed", String(n === S("calm")));
+      b.onclick = () => { if (n === S("calm")) return; setS("calm", n); drawSettings(); render(); toast(`平静点改为 ${n} 了`); };
+      box.appendChild(b);
+    }
+    document.querySelectorAll("#dispOpts .opt").forEach(b => { b.setAttribute("aria-pressed", String(b.dataset.disp === S("display"))); b.onclick = () => { setS("display", b.dataset.disp); drawSettings(); render(); }; });
+    const tb = $("themeOpts"); tb.innerHTML = "";
+    THEMES.forEach(([k, name]) => {
+      const p = PAL[k], b = document.createElement("button");
+      b.innerHTML = `<span class="sw"><i style="background:${p.low}"></i><i style="background:${p.calm}"></i><i style="background:${p.high}"></i></span>${name}`;
+      b.setAttribute("aria-pressed", String(k === S("theme")));
+      b.onclick = () => { setS("theme", k); applyTheme(); drawSettings(); render(); };
+      tb.appendChild(b);
+    });
+    $("notifySw").checked = S("notify"); $("sleepSw").checked = S("showSleep");
+  }
+  $("notifySw").onchange = e => { setS("notify", e.target.checked); render(); };
+  $("sleepSw").onchange = e => { setS("showSleep", e.target.checked); render(); };
+  $("moreBtn").onclick = () => { drawSettings(); $("setOv").classList.add("open"); };
+  $("calmBtn").onclick = () => { drawSettings(); $("setOv").classList.add("open"); setTimeout(() => $("calmSec").scrollIntoView({ block: "start" }), 30); };
+  $("setClose").onclick = () => $("setOv").classList.remove("open");
+  document.querySelectorAll(".overlay").forEach(ov => ov.addEventListener("click", e => { if (e.target === ov && ov.id !== "firstOv") ov.classList.remove("open"); }));
+  document.addEventListener("keydown", e => { if (e.key === "Escape") document.querySelectorAll(".overlay.open").forEach(ov => { if (ov.id !== "firstOv") ov.classList.remove("open"); }); });
+
+  // backup
+  $("expBtn").onclick = async e => {
+    const data = JSON.stringify(Object.values(records).sort((a, b) => a.at.localeCompare(b.at)));
+    try { await navigator.clipboard.writeText(data); e.target.textContent = "已复制"; }
+    catch (err) { $("impBox").classList.remove("hidden"); $("impText").value = data; $("impText").select(); e.target.textContent = "请手动复制"; }
+    setTimeout(() => { e.target.textContent = "复制全部数据"; }, 2500);
+  };
+  $("impToggle").onclick = () => $("impBox").classList.toggle("hidden");
+  $("impBtn").onclick = () => {
+    let arr; try { arr = JSON.parse($("impText").value); } catch (e) { $("impMsg").textContent = "格式不对，请粘贴「复制全部数据」得到的内容。"; return; }
+    if (!Array.isArray(arr)) { $("impMsg").textContent = "格式不对，请粘贴「复制全部数据」得到的内容。"; return; }
+    let n = 0;
+    arr.forEach(raw => { const id = raw && typeof raw.id === "string" && /^[A-Za-z0-9_\-]{1,80}$/.test(raw.id) ? raw.id : newId(); const r = clean(raw, id); if (r) { saveRecord(r); n++; } });
+    $("impMsg").textContent = `导入了 ${n} 条。`; render();
+  };
+
+  // ================= notice (连续偏向) =================
+  function checkNotice() {
+    const box = $("notice");
+    const st = lsGet(LSN, {}) || {};
+    if (!S("notify") || (st.until && today() < st.until)) { box.classList.add("hidden"); return; }
+    const days = byDay(); let side = 0;
+    for (let i = 0; i < 3; i++) {
+      const list = days[addDays(today(), -i)];
+      if (!list || !list.length) { side = 0; break; }
+      const dev = median(list.map(r => r.value - r.calm)), s = dev <= -3 ? -1 : dev >= 3 ? 1 : 0;
+      if (!s || (side && s !== side)) { side = 0; break; }
+      side = s;
+    }
+    if (!side) { box.classList.add("hidden"); return; }
+    $("noticeText").textContent = side < 0 ? "最近似乎情绪持续低落。如果方便，可以和信任的人或医生聊聊。" : "最近似乎情绪持续高涨。建议留意一下睡眠和休息，也可以和信任的人或医生聊聊。";
+    box.classList.remove("hidden");
+  }
+  $("noticeOk").onclick = () => { lsSet(LSN, { until: addDays(today(), 3) }); $("notice").classList.add("hidden"); };
+  $("noticeOff").onclick = () => { setS("notify", false); $("notice").classList.add("hidden"); };
+
+  // ================= export =================
+  const ex = { range: "month", fmt: "png" };
+  function drawExport() {
+    document.querySelectorAll("#expRange button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === ex.range)));
+    document.querySelectorAll("#expFmt button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === ex.fmt)));
+    $("expDates").classList.toggle("hidden", ex.range !== "custom");
+    $("expMsg").textContent = "";
+  }
+  document.querySelectorAll("#expRange button").forEach(b => b.onclick = () => { ex.range = b.dataset.v; drawExport(); });
+  document.querySelectorAll("#expFmt button").forEach(b => b.onclick = () => { ex.fmt = b.dataset.v; drawExport(); });
+  $("exportOpen").onclick = () => { $("setOv").classList.remove("open"); $("expTo").value = today(); $("expFrom").value = addDays(today(), -29); $("expNotes").checked = false; drawExport(); $("expOv").classList.add("open"); };
+  $("expClose").onclick = () => $("expOv").classList.remove("open");
+  function expRange() {
+    const t = today();
+    if (ex.range === "month") return [t.slice(0, 8) + "01", t];
+    if (ex.range === "3m") { let [y, m] = t.split("-").map(Number); m -= 2; if (m < 1) { m += 12; y--; } return [`${y}-${pad(m)}-01`, t]; }
+    let a = $("expFrom").value, b = $("expTo").value; if (!a || !b) return null; if (a > b) [a, b] = [b, a]; return [a, b];
+  }
+  function download(blob, name) {
+    const u = URL.createObjectURL(blob), a = document.createElement("a");
+    a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000);
+  }
+  function monthsIn(a, b) { const out = []; let [y, m] = a.split("-").map(Number); const [y2, m2] = b.split("-").map(Number); while (y < y2 || (y === y2 && m <= m2)) { out.push([y, m]); m++; if (m > 12) { m = 1; y++; } } return out; }
+  function exportSvg(a, b, list, notes) {
+    const W = 640, days = {};
+    list.forEach(r => { const d = r.at.slice(0, 10); (days[d] = days[d] || []).push(r); });
+    let y = 0, body = `<rect width="${W + 48}" height="100%" fill="${c.card}"/><g transform="translate(24,24)"><text x="0" y="16" font-size="18" font-weight="600" fill="${c.text}">心境记录 · ${mdCN(a)} – ${mdCN(b)}</text>`;
+    y = 40;
+    monthsIn(a, b).forEach(([yy, mm]) => { const o = svgMonth(W, yy, mm, days, { title: true }); body += `<g transform="translate(0,${y})">${o.body}</g>`; y += o.h + 24; });
+    body += `<text x="0" y="${y}" font-size="12" fill="${c.muted}">横条为当天最低到最高的范围，圆点为当天中间值；带虚线外环的日子有过「烦躁 / 焦虑」记录。平静点：${S("calm")}</text>`; y += 24;
+    if (notes) {
+      const withNote = list.filter(r => r.note);
+      if (withNote.length) {
+        body += `<text x="0" y="${y + 10}" font-size="14" font-weight="600" fill="${c.text}">备注</text>`; y += 28;
+        withNote.forEach(r => { const t = r.note.length > 46 ? r.note.slice(0, 46) + "…" : r.note; body += `<text x="0" y="${y}" font-size="12" fill="${c.text2}">${esc(r.at.replace("T", " ").slice(5))}　${r.value} 分　${esc(t)}</text>`; y += 20; });
+      }
+    }
+    body += `</g>`;
+    const H = y + 40;
+    return { W: W + 48, H, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W + 48} ${H}" width="${W + 48}" height="${H}" ${FONT}>${body}</svg>` };
+  }
+  $("expGo").onclick = async () => {
+    const rg = expRange(); if (!rg) return;
+    const [a, b] = rg, notes = $("expNotes").checked;
+    const list = Object.values(records).filter(r => r.at.slice(0, 10) >= a && r.at.slice(0, 10) <= b).sort((x, y) => x.at.localeCompare(y.at));
+    if (!list.length) { $("expMsg").textContent = "这段时间没有可以导出的记录"; return; }
+    const name = `心境记录-${a.replace(/-/g, "")}-${b.replace(/-/g, "")}`;
+    if (ex.fmt === "csv") {
+      const q = s => `"${String(s).replace(/"/g, '""')}"`;
+      const rows = [["时间", "分数", "当时的平静点", "烦躁 / 焦虑"].concat(notes ? ["备注"] : [])];
+      list.forEach(r => rows.push([r.at.replace("T", " "), r.value, r.calm, r.tags.includes("agitated") ? "是" : ""].concat(notes ? [r.note] : [])));
+      download(new Blob(["﻿" + rows.map(r => r.map(q).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" }), name + ".csv");
+    } else if (ex.fmt === "png") {
+      const o = exportSvg(a, b, list, notes), img = new Image(), scale = 2;
+      await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(o.svg); });
+      const cv = document.createElement("canvas"); cv.width = o.W * scale; cv.height = o.H * scale;
+      const g = cv.getContext("2d"); g.fillStyle = "#FFFFFF"; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(img, 0, 0, cv.width, cv.height);
+      await new Promise(ok => cv.toBlob(bl => { download(bl, name + ".png"); ok(); }, "image/png"));
+    } else {
+      const o = exportSvg(a, b, list, false);
+      let html = o.svg;
+      if (notes && list.some(r => r.note)) html += `<h3>备注</h3><table><tr><th>时间</th><th>分数</th><th>备注</th></tr>${list.filter(r => r.note).map(r => `<tr><td>${esc(r.at.replace("T", " "))}</td><td>${r.value}</td><td>${esc(r.note)}</td></tr>`).join("")}</table>`;
+      $("printArea").innerHTML = html;
+      $("expOv").classList.remove("open");
+      setTimeout(() => { window.print(); }, 60);
+      toast("已导出"); return;
+    }
+    $("expOv").classList.remove("open"); toast("已导出");
+  };
+
+  // ================= sync bridge (used by sync.js) =================
+  window.ToolSync = {
+    tool: "mood",
+    snapshot: () => ({ records: JSON.parse(JSON.stringify(records)), tombs: lsGet(LST, {}) || {}, settings: JSON.parse(JSON.stringify(settings)) }),
+    apply: st => {
+      const next = {};
+      Object.entries(st.records || {}).forEach(([id, raw]) => { const r = clean(raw, id); if (r) next[id] = r; });
+      records = next; lsSet(LS, records); lsSet(LST, st.tombs || {});
+      if (st.settings) { settings = cleanSettings(st.settings); lsSet(LSS, settings); applyTheme(); if ($("firstOv").classList.contains("open") && settings.calm) $("firstOv").classList.remove("open"); }
+      if (!$("editOv").classList.contains("open")) render();
+    },
+    onChange: null
+  };
+
+  // ================= boot =================
+  Object.entries(lsGet(LS, {}) || {}).forEach(([id, raw]) => { const r = clean(raw, id); if (r) records[id] = r; });
+  settings = cleanSettings(lsGet(LSS, {}));
+  const ui = lsGet(LSUI, {}); if (ui && ["day", "week", "month", "year"].includes(ui.view)) view = ui.view;
+  applyTheme();
+  render();
+  if (!settings.calm && !Object.keys(records).length) { drawFirst(); $("firstOv").classList.add("open"); }
+  // the sleep tool may be updated in another tab
+  window.addEventListener("storage", e => { if (e.key === SLEEP && view === "day") render(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && !document.querySelector(".overlay.open")) render(); });
+})();
+</script>
+<script src="./sync.js"></script>
+<script>
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then(reg => {
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") reg.update().catch(() => {}); });
+}).catch(() => {});
+// A home-screen app is usually resumed, not reopened, so it can keep showing an old version.
+// When it comes back to the front, check whether this page changed on the server and reload if nothing is open.
+(() => {
+  const stamp = async () => { try { const r = await fetch(location.pathname, { method: "HEAD", cache: "no-store" }); return r.ok ? (r.headers.get("etag") || r.headers.get("last-modified")) : null; } catch (e) { return null; } };
+  let base = null; stamp().then(s => { base = s; });
+  let last = Date.now();
+  document.addEventListener("visibilitychange", async () => {
+    if (document.visibilityState !== "visible" || Date.now() - last < 30000) return;
+    last = Date.now();
+    const s = await stamp();
+    if (s && base && s !== base && !document.querySelector(".overlay.open")) location.reload();
+  });
+})();
+</script>
+</body>
+</html>

@@ -4,7 +4,9 @@
   "use strict";
   const API = "https://self-care-sync.selfcare-toolbox.workers.dev";
   const LS_CODE = "sleep-sync-code";
-  const S = window.SleepSync;
+  // Each tool keeps its own encrypted blob; they all share one sync code (stored once for the whole site).
+  const S = window.ToolSync || window.SleepSync;
+  const TOOL = (S && S.tool) || "sleep";
   const box = document.getElementById("syncBox");
   if (!S || !box || !window.crypto || !crypto.subtle) return;
 
@@ -31,7 +33,7 @@
 
   async function derive(c) {
     const base = await crypto.subtle.importKey("raw", te.encode(c), "PBKDF2", false, ["deriveBits", "deriveKey"]);
-    const idBits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: te.encode("self-care-sync-id-v1"), iterations: 150000 }, base, 256);
+    const idBits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: te.encode(TOOL === "sleep" ? "self-care-sync-id-v1" : "self-care-sync-id-v1:" + TOOL), iterations: 150000 }, base, 256);
     const key = await crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: te.encode("self-care-sync-key-v1"), iterations: 150000 }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
     return { id: [...new Uint8Array(idBits)].map(x => x.toString(16).padStart(2, "0")).join(""), key };
   }
@@ -48,7 +50,30 @@
   }
 
   // Newest edit wins for each record; a deletion wins if it is newer than the record.
-  function merge(a, b) {
+  function mergeRecords(a, b, out) {
+    const ar = a.records || {}, br = b.records || {}, at = a.tombs || {}, bt = b.tombs || {};
+    const ids = new Set([...Object.keys(ar), ...Object.keys(br), ...Object.keys(at), ...Object.keys(bt)]);
+    ids.forEach(id => {
+      const ra = ar[id], rb = br[id];
+      const r = !ra ? rb : !rb ? ra : ((rb.updatedAt || "") > (ra.updatedAt || "") ? rb : ra);
+      const t = [at[id], bt[id]].filter(Boolean).sort().pop() || "";
+      if (t && (!r || t >= (r.updatedAt || ""))) out.tombs[id] = t;
+      else if (r) out.records[id] = r;
+    });
+  }
+  // Other tools: records + tombs as above, and each setting { v, at } keeps its newest value.
+  function mergeTool(a, b) {
+    const out = { records: {}, tombs: {}, settings: {} };
+    mergeRecords(a, b, out);
+    const as = a.settings || {}, bs = b.settings || {};
+    new Set([...Object.keys(as), ...Object.keys(bs)]).forEach(k => {
+      const x = as[k], y = bs[k];
+      out.settings[k] = !x ? y : !y ? x : ((y.at || "") > (x.at || "") ? y : x);
+    });
+    return out;
+  }
+  function merge(a, b) { return TOOL === "sleep" ? mergeSleep(a, b) : mergeTool(a, b); }
+  function mergeSleep(a, b) {
     const out = { records: {}, tombs: {}, colors: null, colorsAt: "" };
     const ar = a.records || {}, br = b.records || {}, at = a.tombs || {}, bt = b.tombs || {};
     const ids = new Set([...Object.keys(ar), ...Object.keys(br), ...Object.keys(at), ...Object.keys(bt)]);
