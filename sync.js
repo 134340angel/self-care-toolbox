@@ -59,6 +59,8 @@
       if (t && (!r || t >= (r.updatedAt || ""))) out.tombs[id] = t;
       else if (r) out.records[id] = r;
     });
+    const pa = a.pending || null, pb = b.pending || null;
+    out.pending = !pa ? pb : !pb ? pa : ((pb.updatedAt || "") > (pa.updatedAt || "") ? pb : pa);
     const ca = a.colorsAt || "", cb = b.colorsAt || "";
     if (cb > ca) { out.colors = b.colors || null; out.colorsAt = cb; } else { out.colors = a.colors || null; out.colorsAt = ca; }
     return out;

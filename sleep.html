@@ -309,6 +309,14 @@ input[type="color"] { width: 32px; height: 26px; padding: 0; border: 1px solid v
 .bottombar .summary { font-size: 13.5px; color: var(--muted); text-align: center; line-height: 1.6; }
 .bottombar .summary b { color: var(--ink); font-weight: 600; }
 .bottombar .big { width: min(520px, 100%); height: 50px; border-radius: 14px; font-size: 16px; }
+.bottombar .btns { display: flex; gap: 8px; width: min(520px, 100%); }
+.bottombar .btns .big { flex: 1; width: auto; }
+.bottombar .btns .side { flex: none; height: 50px; border-radius: 14px; padding: 0 16px; font-size: 14.5px; }
+.seg.est { background: repeating-linear-gradient(90deg, currentColor 0 7px, transparent 7px 11px); }
+.seg.pend { opacity: .55; animation: pendpulse 2.4s ease-in-out infinite; }
+@keyframes pendpulse { 50% { opacity: .28; } }
+.quick { display: grid; gap: 6px; }
+.quick .lab { font-size: 12.5px; color: var(--muted); }
 /* day view */
 .dayhead { display: none; }
 .daybig { display: grid; justify-items: center; gap: 4px; margin: 2px 0 12px; font-family: var(--font-hand); font-size: 52px; font-weight: 700; line-height: 1; }
@@ -328,7 +336,7 @@ input[type="color"] { width: 32px; height: 26px; padding: 0; border: 1px solid v
 .rowbtn:hover { box-shadow: none; background: var(--hover); }
 .rowbtn .dots { display: flex; gap: 5px; }
 .rowbtn .dots i { width: 14px; height: 14px; border-radius: 7px; display: block; }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } .seg.pend { animation: none; } }
 </style>
 </head>
 <body>
@@ -375,7 +383,10 @@ input[type="color"] { width: 32px; height: 26px; padding: 0; border: 1px solid v
 
 <div class="bottombar">
   <div class="summary" id="summary"></div>
-  <button class="primary big" id="addBtn">＋ 记录睡眠</button>
+  <div class="btns">
+    <button type="button" class="ghost side hidden" id="sideBtn">补记一晚</button>
+    <button class="primary big" id="addBtn">＋ 记录睡眠</button>
+  </div>
 </div>
 
 <!-- "更多" sheet: everything that is not used every day -->
@@ -423,6 +434,10 @@ input[type="color"] { width: 32px; height: 26px; padding: 0; border: 1px solid v
       <div class="field"><label for="fBed">入睡</label><input type="time" id="fBed" required></div>
       <div class="field"><label for="fUp">起床</label><input type="time" id="fUp" required></div>
     </div>
+    <div class="quick hidden" id="lateRow"><span class="lab">点了「我要睡了」之后又醒着玩了一会儿？入睡时间往后推：</span>
+      <div class="choices" id="fLate"><button type="button" data-m="15">+15 分</button><button type="button" data-m="30">+30 分</button><button type="button" data-m="60">+1 小时</button><button type="button" data-m="90">+1.5 小时</button></div></div>
+    <div class="quick" id="estRow"><span class="lab">记不清几点睡的？选个大概的（会用虚线标出来）：</span>
+      <div class="choices" id="fEst"><button type="button" data-t="23:00">23 点</button><button type="button" data-t="00:00">0 点</button><button type="button" data-t="01:00">1 点</button><button type="button" data-t="02:00">2 点</button><button type="button" data-t="03:00">3 点</button><button type="button" data-t="04:00">4 点</button></div></div>
     <div class="durline" id="durLine"></div>
     <div class="field"><span class="lab">睡眠质量</span>
       <div class="choices" id="fQ">
@@ -492,7 +507,7 @@ input[type="color"] { width: 32px; height: 26px; padding: 0; border: 1px solid v
 
   // ================= state =================
   const $ = id => document.getElementById(id);
-  const LS = "sleep-timeline-v2", LSUI = "sleep-timeline-ui", LSC = "sleep-timeline-colors", LST = "sleep-timeline-tombs", LSCT = "sleep-timeline-colors-at";
+  const LS = "sleep-timeline-v2", LSUI = "sleep-timeline-ui", LSC = "sleep-timeline-colors", LST = "sleep-timeline-tombs", LSCT = "sleep-timeline-colors-at", LSP = "sleep-timeline-pending";
   const syncChanged = () => { try { window.SleepSync && window.SleepSync.onChange && window.SleepSync.onChange(); } catch (e) {} };
   let records = {};
   let db = null;      // set only when this viewer can save to their own private space
@@ -500,6 +515,9 @@ input[type="color"] { width: 32px; height: 26px; padding: 0; border: 1px solid v
   let view = "month";
   let focus = currentNight();
   let editing = null;
+  let pending = null;       // a night started with "我要睡了" and not finished yet
+  let fromPending = false;  // the editor was opened by "我醒了"
+  let lateBase = null;
   const DEF_COLORS = { line: "#9ccfee", good: "#ffffff", bad: "#b3b9c3", neutral: "auto", byDream: false };
   // a dream color of "auto" follows the line color
   const dc = k => colors[k] === "auto" ? colors.line : colors[k];
@@ -520,7 +538,8 @@ input[type="color"] { width: 32px; height: 26px; padding: 0; border: 1px solid v
       mood: ["good", "neutral", "bad"].includes(raw.mood) ? raw.mood : null,
       dreamText: typeof raw.dreamText === "string" ? raw.dreamText.slice(0, 4000) : "",
       note: typeof raw.note === "string" ? raw.note.slice(0, 2000) : "",
-      updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : ""
+      updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : "",
+      est: raw.est === true
     };
   }
   async function saveRecord(r) {
@@ -692,8 +711,16 @@ input[type="color"] { width: 32px; height: 26px; padding: 0; border: 1px solid v
 
   // one quiet line at the bottom instead of stat tiles
   function renderSummary(st) {
-    const el = $("summary"), btn = $("addBtn");
+    const el = $("summary"), btn = $("addBtn"), side = $("sideBtn");
+    side.dataset.confirm = "";
+    if (pendActive()) {
+      const m = pendMin();
+      el.innerHTML = m < PEND_MAX ? `睡眠中 · <b>${pending.bed}</b> 入睡，已经 <b>${fmtLong(Math.floor(m))}</b>` : `${mdCN(pending.night)}晚上还没记完 · <b>${pending.bed}</b> 入睡`;
+      btn.textContent = "☀ 我醒了"; side.textContent = "取消"; side.classList.remove("hidden");
+      return;
+    }
     if (view === "day") {
+      side.classList.add("hidden");
       const t = st.list.reduce((a, r) => { const { s, e } = span(r); return a + e - s; }, 0);
       el.innerHTML = st.n ? "点上面的记录可以修改，也可以再加一段（比如午睡）" : "这一晚还没有记录";
       btn.textContent = st.n ? "＋ 再加一段睡眠" : "＋ 给这一晚加记录";
@@ -701,7 +728,7 @@ input[type="color"] { width: 32px; height: 26px; padding: 0; border: 1px solid v
     }
     const unit = { week: "这一周", month: "这个月", year: "这一年" }[view];
     el.innerHTML = st.n ? `${unit}平均睡 <b>${fmtH(st.avgDur)}</b>，大多在 <b>${fmtHM(st.avgBed + AX0)}</b> 左右入睡 · ${st.n} 晚` : `${unit}还没有记录`;
-    btn.textContent = "＋ 记录睡眠";
+    btn.textContent = "☾ 我要睡了"; side.textContent = "补记一晚"; side.classList.remove("hidden");
   }
 
   // ================= drawing =================
@@ -714,7 +741,7 @@ input[type="color"] { width: 32px; height: 26px; padding: 0; border: 1px solid v
   }
   function tipOf(r) {
     const { s, e } = span(r);
-    return `${md(idxStr(Math.floor(s / DAY)))} ${r.bed} 入睡 → ${md(idxStr(Math.floor(e / DAY)))} ${r.up} 起床 ｜ ${fmtLong(e - s)}` + (r.quality ? ` ｜ 质量 ${r.quality}/5` : "") + (r.dream === "yes" ? ` ｜ ${MOOD[r.mood] || "做了梦"}` : r.dream === "no" ? " ｜ 没做梦" : "");
+    return `${md(idxStr(Math.floor(s / DAY)))} ${r.est ? "约 " : ""}${r.bed} 入睡 → ${md(idxStr(Math.floor(e / DAY)))} ${r.up} 起床 ｜ ${fmtLong(e - s)}` + (r.quality ? ` ｜ 质量 ${r.quality}/5` : "") + (r.dream === "yes" ? ` ｜ ${MOOD[r.mood] || "做了梦"}` : r.dream === "no" ? " ｜ 没做梦" : "");
   }
   // segments of all records that overlap night's window. Label goes on the longest piece of each record.
   function segsFor(night) {
@@ -727,10 +754,18 @@ input[type="color"] { width: 32px; height: 26px; padding: 0; border: 1px solid v
       const before = Math.max(0, Math.min(e, ws) - s), after = Math.max(0, e - Math.max(s, we));
       const mine = (b - a) >= before && (b - a) >= after;
       const cls = ["seg"]; if (s < ws) cls.push("cutL"); if (e > we) cls.push("cutR");
+      if (r.est) cls.push("est");
       if (colors.byDream && r.dream === "yes" && r.mood) cls.push("rg-" + (r.mood === "good" || r.mood === "bad" ? r.mood : "neutral"));
       const tip = tipOf(r);
       out += `<div class="${cls.join(" ")}" style="left:${(a - ws) / DAY * 100}%;width:${(b - a) / DAY * 100}%;color:${segColor(r)}" data-id="${esc(r.id)}" title="${esc(tip)}" tabindex="0" role="button" aria-label="${esc(tip)}">${mine ? `<span class="lb">${fmtH(e - s)}</span>` : ""}</div>`;
     });
+    if (pendActive() && pendMin() < PEND_MAX) {
+      const ps = span({ night: pending.night, bed: pending.bed, up: pending.bed }).s, pe = ps + Math.max(1, pendMin());
+      if (pe > ws && ps < we) {
+        const a = Math.max(ps, ws), b = Math.min(pe, we);
+        out += `<div class="seg pend cutR${ps < ws ? " cutL" : ""}" style="left:${(a - ws) / DAY * 100}%;width:${(b - a) / DAY * 100}%;color:var(--line)" data-pend="1" title="睡眠中，点这里记录醒来" tabindex="0" role="button" aria-label="睡眠中，点这里记录醒来"></div>`;
+      }
+    }
     const n = nowLocal(); const nowAbs = dIdx(n.date) * DAY + n.min;
     if (nowAbs >= ws && nowAbs < we) out += `<div class="nowline" style="left:${(nowAbs - ws) / DAY * 100}%" title="现在"></div>`;
     return out;
@@ -786,7 +821,7 @@ input[type="color"] { width: 32px; height: 26px; padding: 0; border: 1px solid v
         if (r.dream === "yes") chips.push(`<span class="chip" style="background:${moodVar(r.mood)};color:var(--on-${r.mood === "good" || r.mood === "bad" ? r.mood : "neutral"});box-shadow:inset 0 0 0 1.5px var(--ring-${r.mood === "good" || r.mood === "bad" ? r.mood : "neutral"})">${MOOD[r.mood] || "做了梦"}</span>`);
         else if (r.dream === "no") chips.push("<span>没做梦</span>"); else if (r.dream === "unsure") chips.push("<span>不记得有没有做梦</span>");
         return `<div class="rec" data-id="${esc(r.id)}" tabindex="0" role="button" style="border-left-color:${segColor(r)}">
-          <div class="t">${md(idxStr(Math.floor(s / DAY)))} <b>${r.bed}</b> 入睡 → ${md(idxStr(Math.floor(e / DAY)))} <b>${r.up}</b> 起床 · ${fmtLong(e - s)}</div>
+          <div class="t">${md(idxStr(Math.floor(s / DAY)))} <b>${r.est ? "约 " : ""}${r.bed}</b> 入睡 → ${md(idxStr(Math.floor(e / DAY)))} <b>${r.up}</b> 起床 · ${fmtLong(e - s)}</div>
           ${chips.length ? `<div class="meta">${chips.join("")}</div>` : ""}
           ${r.dream === "yes" && r.dreamText ? `<div class="dream">${esc(r.dreamText)}</div>` : ""}
           ${r.note ? `<div class="nt">备注：${esc(r.note)}</div>` : ""}
@@ -842,6 +877,7 @@ input[type="color"] { width: 32px; height: 26px; padding: 0; border: 1px solid v
     let h = `<span class="sw"><span class="bar" style="background:var(--line)"></span>睡眠</span>`;
     if (colors.byDream) h += `<span class="sw"><span class="bar" style="background:var(--d-good)"></span><span class="bar" style="background:var(--d-bad)"></span><span class="bar" style="background:var(--d-neutral)"></span>做了梦的晚上按梦上色</span>`;
     if (view === "week" || view === "month") h += `<span class="sw"><svg width="22" height="12"><line x1="2" y1="1" x2="2" y2="11" stroke="var(--muted)" stroke-dasharray="3 2" stroke-width="1.5"/></svg>平均入睡 / 起床</span>`;
+    if (view !== "year" && Object.values(records).some(r => r.est)) h += `<span class="sw"><span class="bar" style="background:repeating-linear-gradient(90deg,var(--line) 0 5px,transparent 5px 8px)"></span>虚线 = 入睡时间是估计的</span>`;
     if (view !== "year") h += `<span class="sw"><span class="pips"><b class="on"></b><b class="on"></b><b class="on"></b><b></b><b></b></span>睡眠质量</span>`;
     else h += `<span class="sw">格子颜色越深 = 睡得越久（&lt;5h · 5–7h · 7–9h · 9h+）</span>`;
     h += `<span class="sw">${moonSVG("var(--d-good)")}好梦</span><span class="sw">${moonSVG("var(--d-bad)")}噩梦</span><span class="sw">${moonSVG("var(--d-neutral)")}普通的梦</span>`;
@@ -875,11 +911,17 @@ input[type="color"] { width: 32px; height: 26px; padding: 0; border: 1px solid v
   $("moreBtn").onclick = () => $("moreOverlay").classList.add("open");
   $("moreClose").onclick = closeMore;
   $("moreOverlay").addEventListener("mousedown", e => { if (e.target === $("moreOverlay")) closeMore(); });
-  $("addBtn").onclick = () => openEditor(null, view === "day" ? focus : currentNight());
+  $("addBtn").onclick = () => { if (pendActive()) wakeUp(); else if (view === "day") openEditor(null, focus); else sleepNow(); };
+  $("sideBtn").onclick = () => {
+    if (!pendActive()) { openEditor(null, currentNight()); return; }
+    if ($("sideBtn").dataset.confirm !== "1") { $("sideBtn").dataset.confirm = "1"; $("sideBtn").textContent = "确定取消？"; return; }
+    setPending({ ...pending, active: false });
+  };
   function activate(t) {
     const go = t.closest("[data-goto]");
     if (go) { focus = go.dataset.goto; view = "day"; render(); return true; }
     const add = t.closest("#dayAdd"); if (add) { openEditor(null, focus); return true; }
+    if (t.closest(".seg[data-pend]")) { wakeUp(); return true; }
     const seg = t.closest(".seg[data-id]"); if (seg) { openEditor(seg.dataset.id); return true; }
     const rec = t.closest(".rec"); if (rec) { openEditor(rec.dataset.id); return true; }
     const mo = t.closest("[data-month]"); if (mo) { focus = addDays(mo.dataset.month + "-01", 13); view = "month"; render(); return true; }
@@ -891,7 +933,7 @@ input[type="color"] { width: 32px; height: 26px; padding: 0; border: 1px solid v
   $("main").addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && activate(e.target)) e.preventDefault(); });
 
   // ================= editor =================
-  const fState = { quality: null, dream: null, mood: null };
+  const fState = { quality: null, dream: null, mood: null, est: false };
   function setChoice(g, k, v) {
     fState[k] = v;
     $(g).querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === String(v))));
@@ -908,24 +950,30 @@ input[type="color"] { width: 32px; height: 26px; padding: 0; border: 1px solid v
     $("durLine").innerHTML = `${md(idxStr(Math.floor(s / DAY)))} ${b} 入睡 → ${md(idxStr(Math.floor(e / DAY)))} ${u} 起床，共 <b>${fmtLong(e - s)}</b>`;
   }
   ["fNight", "fBed", "fUp"].forEach(id => $(id).addEventListener("input", updateDur));
-  function openEditor(id, night) {
+  function openEditor(id, night, pre) {
     const r = id ? records[id] : null;
     editing = r ? r.id : null;
-    $("mTitle").textContent = r ? "修改睡眠记录" : "记录睡眠";
+    fromPending = !!(pre && pre.fromPending) && pendActive();
+    $("mTitle").textContent = r ? "修改睡眠记录" : fromPending ? "早安，补全一下这一晚" : "记录睡眠";
     $("fNight").value = r ? r.night : night;
-    $("fBed").value = r ? r.bed : ""; $("fUp").value = r ? r.up : "";
+    $("fBed").value = r ? r.bed : (pre && pre.bed) || ""; $("fUp").value = r ? r.up : (pre && pre.up) || "";
     $("fDreamText").value = r ? r.dreamText : ""; $("fNote").value = r ? r.note : "";
     setChoice("fQ", "quality", r ? r.quality : null);
     setChoice("fDream", "dream", r ? r.dream : null);
     setChoice("fMood", "mood", r ? r.mood : null);
+    lateBase = fromPending ? pending.bed : null;
+    $("lateRow").classList.toggle("hidden", !fromPending);
+    $("estRow").classList.toggle("hidden", fromPending);
+    $("fLate").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", "false"));
+    setEst(r ? !!r.est : false);
     $("delBtn").classList.toggle("hidden", !r);
     $("delBtn").dataset.confirm = ""; $("delBtn").textContent = "删除这条";
     $("fErr").textContent = "";
     updateDur();
     $("overlay").classList.add("open");
-    setTimeout(() => (r ? $("fNight") : $("fBed")).focus(), 30);
+    if (!fromPending) setTimeout(() => (r ? $("fNight") : $("fBed")).focus(), 30);
   }
-  function closeEditor() { $("overlay").classList.remove("open"); editing = null; }
+  function closeEditor() { $("overlay").classList.remove("open"); editing = null; fromPending = false; }
   $("cancelBtn").onclick = closeEditor;
   $("overlay").addEventListener("mousedown", e => { if (e.target === $("overlay")) closeEditor(); });
   document.addEventListener("keydown", e => { if (e.key === "Escape") { if ($("colorOverlay").classList.contains("open")) { $("colorOverlay").classList.remove("open"); return; } closeEditor(); $("moreOverlay").classList.remove("open"); } });
@@ -935,15 +983,54 @@ input[type="color"] { width: 32px; height: 26px; padding: 0; border: 1px solid v
     if (!n || !b || !u) { $("fErr").textContent = "请填写哪一晚、入睡和起床时间。"; return; }
     if (b === u) { $("fErr").textContent = "入睡和起床时间不能相同。"; return; }
     const r = { id: editing || newId(n), night: n, bed: b, up: u, quality: fState.quality, dream: fState.dream,
-      mood: fState.dream === "yes" ? fState.mood : null, dreamText: fState.dream === "yes" ? $("fDreamText").value.trim() : "", note: $("fNote").value.trim() };
+      mood: fState.dream === "yes" ? fState.mood : null, dreamText: fState.dream === "yes" ? $("fDreamText").value.trim() : "", note: $("fNote").value.trim(), est: !!fState.est };
     $("saveBtn").disabled = true;
     try {
       await saveRecord(r);
+      if (fromPending && pendActive()) { pending = { ...pending, active: false, updatedAt: new Date().toISOString() }; lsSet(LSP, pending); syncChanged(); }
       if (!getRange().nights.includes(n)) focus = n;
       closeEditor(); render();
     } catch (err) { $("fErr").textContent = "同步失败：" + ((err && err.message) || "请稍后再试") + "（已暂存在这个浏览器）"; render(); }
     finally { $("saveBtn").disabled = false; }
   });
+  // ---- rough bed time ("大概几点") and "又玩了一会儿" shortcuts ----
+  function setEst(on) {
+    fState.est = !!on;
+    $("fEst").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(fState.est && b.dataset.t === $("fBed").value)));
+  }
+  $("fEst").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    const on = !(fState.est && $("fBed").value === b.dataset.t);
+    if (on) $("fBed").value = b.dataset.t;
+    setEst(on); updateDur();
+  });
+  $("fBed").addEventListener("input", () => { setEst(false); $("fLate").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", "false")); });
+  $("fLate").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b || !lateBase) return;
+    const was = b.getAttribute("aria-pressed") === "true";
+    $("fLate").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", "false"));
+    $("fBed").value = was ? lateBase : fmtHM(hm(lateBase) + Number(b.dataset.m));
+    if (!was) b.setAttribute("aria-pressed", "true");
+    updateDur();
+  });
+
+  // ---- "我要睡了" → "我醒了" ----
+  const PEND_MAX = 18 * 60; // minutes; after this we stop guessing that "now" is the wake-up time
+  function cleanPending(p) {
+    if (!p || typeof p !== "object") return null;
+    const at = typeof p.updatedAt === "string" ? p.updatedAt : "";
+    if (!(/^\d{4}-\d{2}-\d{2}$/.test(p.night) && /^\d{2}:\d{2}$/.test(p.bed) && typeof p.at === "number")) return at ? { active: false, updatedAt: at } : null;
+    return { active: !!p.active, night: p.night, bed: p.bed, at: p.at, updatedAt: at };
+  }
+  function pendActive() { return !!(pending && pending.active); }
+  function pendMin() { return Math.max(0, (Date.now() - pending.at) / 60000); }
+  function setPending(p) { pending = { ...p, updatedAt: new Date().toISOString() }; lsSet(LSP, pending); syncChanged(); render(); }
+  function sleepNow() { setPending({ active: true, night: currentNight(), bed: fmtHM(nowLocal().min), at: Date.now() }); }
+  function wakeUp() {
+    if (!pendActive()) return;
+    openEditor(null, pending.night, { bed: pending.bed, up: pendMin() < PEND_MAX ? fmtHM(nowLocal().min) : "", fromPending: true });
+  }
+
   // phones show dates in their own locale format (e.g. 2026年11月21日); draw the same 2026/11/21 and 00:40 as on a computer
   document.querySelectorAll('#form input[type="date"], #form input[type="time"]').forEach(inp => {
     const wrap = document.createElement("div"); wrap.className = "dt";
@@ -984,6 +1071,7 @@ input[type="color"] { width: 32px; height: 26px; padding: 0; border: 1px solid v
     const { s, e } = span(r);
     let x = `${md(r.night)}晚（周${WD[wdOf(r.night)]}）：${md(idxStr(Math.floor(s / DAY)))} ${r.bed} 入睡 → ${md(idxStr(Math.floor(e / DAY)))} ${r.up} 起床，${fmtLong(e - s)}`;
     x += r.quality ? `，质量 ${r.quality}/5` : "，质量未记录";
+    if (r.est) x += "（入睡时间是估计的）";
     if (r.dream) x += `，${DREAM[r.dream]}`;
     if (r.dream === "yes" && r.mood) x += `（${MOOD[r.mood]}）`;
     if (r.dream === "yes" && r.dreamText) x += `，梦：「${r.dreamText.slice(0, view === "year" ? 80 : 400)}」`;
@@ -1081,12 +1169,13 @@ ${data}`;
 
   // ================= sync bridge (used by sync.js) =================
   window.SleepSync = {
-    snapshot: () => ({ records: JSON.parse(JSON.stringify(records)), tombs: lsGet(LST, {}) || {}, colors: { ...colors }, colorsAt: lsGet(LSCT, "") || "" }),
+    snapshot: () => ({ records: JSON.parse(JSON.stringify(records)), tombs: lsGet(LST, {}) || {}, colors: { ...colors }, colorsAt: lsGet(LSCT, "") || "", pending: pending ? { ...pending } : null }),
     apply: st => {
       const next = {};
       Object.entries(st.records || {}).forEach(([id, raw]) => { const r = clean(raw, id); if (r) next[id] = r; });
       records = next; lsSet(LS, records); lsSet(LST, st.tombs || {});
       if (st.colors && typeof st.colors === "object") { setColors(st.colors); lsSet(LSC, colors); lsSet(LSCT, st.colorsAt || ""); }
+      if ("pending" in st) { pending = cleanPending(st.pending); lsSet(LSP, pending); }
       if (!$("overlay").classList.contains("open")) render();
     },
     onChange: null
@@ -1094,6 +1183,10 @@ ${data}`;
 
   // ================= boot =================
   Object.entries(lsGet(LS, {}) || {}).forEach(([id, raw]) => { const r = clean(raw, id); if (r) records[id] = r; });
+  pending = cleanPending(lsGet(LSP, null));
+  // keep "已经睡了 x 小时" and the growing line fresh
+  setInterval(() => { if (pendActive() && !document.hidden && !$("overlay").classList.contains("open")) render(); }, 60000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && pendActive() && !$("overlay").classList.contains("open")) render(); });
   const ui = lsGet(LSUI, {}); if (ui && ["day", "week", "month", "year"].includes(ui.view)) view = ui.view;
   setColors(lsGet(LSC, DEF_COLORS) || DEF_COLORS);
   render();
