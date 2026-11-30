@@ -152,6 +152,8 @@ button:disabled { opacity: .5; cursor: default; }
 .rec:hover { box-shadow: 0 0 0 3px var(--hover); }
 .rec .t { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .rec .t b { font-weight: 500; }
+.rec .dur { font-size: 13.5px; color: var(--muted); margin-top: -2px; }
+.rec .dur b { color: var(--ink); font-weight: 600; }
 .rec .meta { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13.5px; color: var(--muted); align-items: center; }
 .chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; font-size: 12.5px; color: var(--ink); }
 .rec .dream { font-size: 14px; white-space: pre-wrap; }
@@ -824,7 +826,8 @@ input[type="color"] { width: 32px; height: 26px; padding: 0; border: 1px solid v
         if (r.dream === "yes") chips.push(`<span class="chip" style="background:${moodVar(r.mood)};color:var(--on-${r.mood === "good" || r.mood === "bad" ? r.mood : "neutral"});box-shadow:inset 0 0 0 1.5px var(--ring-${r.mood === "good" || r.mood === "bad" ? r.mood : "neutral"})">${MOOD[r.mood] || "做了梦"}</span>`);
         else if (r.dream === "no") chips.push("<span>没做梦</span>"); else if (r.dream === "unsure") chips.push("<span>不记得有没有做梦</span>");
         return `<div class="rec" data-id="${esc(r.id)}" tabindex="0" role="button" style="border-left-color:${segColor(r)}">
-          <div class="t">${md(idxStr(Math.floor(s / DAY)))} <b>${r.est ? "约 " : ""}${r.bed}</b> 入睡 → ${md(idxStr(Math.floor(e / DAY)))} <b>${r.up}</b> 起床 · ${fmtLong(e - s)}</div>
+          <div class="t">${md(idxStr(Math.floor(s / DAY)))} <b>${r.est ? "约 " : ""}${r.bed}</b> 入睡 → ${md(idxStr(Math.floor(e / DAY)))} <b>${r.up}</b> 起床</div>
+          <div class="dur">睡眠时长 <b>${fmtLong(e - s)}</b></div>
           ${chips.length ? `<div class="meta">${chips.join("")}</div>` : ""}
           ${r.dream === "yes" && r.dreamText ? `<div class="dream">${esc(r.dreamText)}</div>` : ""}
           ${r.note ? `<div class="nt">备注：${esc(r.note)}</div>` : ""}
